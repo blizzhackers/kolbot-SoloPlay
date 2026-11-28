@@ -349,6 +349,7 @@ Misc.getExpShrine = function (shrineLocs = []) {
 
 /**
  * Recursively copies changed primitive/array values from `newObj` into `oldObj` in place, skipping functions.
+ * Arrays end at newObj's length: both senders (me.update, CharData.skillData.update) broadcast their whole state.
  * @param {Record<string, unknown>} oldObj
  * @param {Record<string, unknown>} newObj
  * @param {string[]} [path]
@@ -358,21 +359,24 @@ Misc.updateRecursively = function (oldObj, newObj, path) {
   if (path === void 0) { path = []; }
   Object.keys(newObj).forEach(function (key) {
     if (typeof newObj[key] === "function") return; // skip
-    if (typeof newObj[key] !== "object") {
+    if (newObj[key] === null || typeof newObj[key] !== "object") {
       if (!oldObj.hasOwnProperty(key) || oldObj[key] !== newObj[key]) {
         oldObj[key] = newObj[key];
       }
     } else if (Array.isArray(newObj[key]) && !newObj[key].some(k => typeof k === "object")) {
       // copy array (shallow copy)
-      if (oldObj[key] === undefined || !oldObj[key].equals(newObj[key])) {
+      if (!Array.isArray(oldObj[key]) || !oldObj[key].equals(newObj[key])) {
         oldObj[key] = newObj[key].slice(0);
       }
     } else {
-      if (typeof oldObj[key] !== "object") {
-        oldObj[key] = {};
+      if (oldObj[key] === null || typeof oldObj[key] !== "object") {
+        oldObj[key] = Array.isArray(newObj[key]) ? [] : {};
       }
       path.push(key);
       Misc.updateRecursively(oldObj[key], newObj[key], path);
+      if (Array.isArray(newObj[key]) && Array.isArray(oldObj[key])) {
+        oldObj[key].length = newObj[key].length;
+      }
     }
   });
 };
