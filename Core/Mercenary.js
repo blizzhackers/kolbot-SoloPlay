@@ -92,6 +92,50 @@ const Mercenary = {
   },
 
   /**
+   * Act 2 auras by hire difficulty (normal, nightmare, hell) and column (combat, defensive, offensive), as hireling.txt
+   * gives them.
+   */
+  guardAuras: [
+    [sdk.skills.Prayer, sdk.skills.Defiance, sdk.skills.BlessedAim],
+    [sdk.skills.Thorns, sdk.skills.HolyFreeze, sdk.skills.Might],
+    [sdk.skills.Prayer, sdk.skills.Defiance, sdk.skills.BlessedAim],
+  ],
+
+  /**
+   * The aura of an act 2 merc in a column, from the difficulty his experience puts him in: hireling.txt's Exp/Lvl is
+   * 110, 120 and 130 in normal, nightmare and hell, and a merc at level L holds E * L^2 * (L + 1) experience or more.
+   * @param {number} column 0 combat, 1 defensive, 2 offensive
+   * @param {number} level
+   * @param {number} exp
+   * @returns {number} the aura's skill id, 0 when no difficulty or more than one fits
+   */
+  guardAuraOf: function (column, level, exp) {
+    const fits = [110, 120, 130].reduce(function (found, perLvl, diff) {
+      const fit = perLvl * level * level * (level + 1) <= exp && exp < perLvl * (level + 1) * (level + 1) * (level + 2);
+      return fit ? found.concat(diff) : found;
+    }, []);
+    return fits.length === 1 && Mercenary.guardAuras[0][column] ? Mercenary.guardAuras[fits[0]][column] : 0;
+  },
+
+  /**
+   * The aura of an act 2 merc, 0 when it can't be told. The client never learns which hireling a merc is: it rebuilds
+   * his skills from his seed and the CURRENT difficulty, so the aura it lists gives his column but not the difficulty
+   * he was hired in (a holy freeze merc lists defiance in normal and hell), which comes from his experience instead.
+   * @param {MercUnit} merc
+   * @returns {number}
+   */
+  getGuardAura: function (merc) {
+    if (!merc || merc.classid !== sdk.mercs.Guard || typeof merc.getSkill !== "function") return 0;
+    const columns = [0, 1, 2].filter(function (column) {
+      return [Mercenary.guardAuras[0][column], Mercenary.guardAuras[1][column]].some(function (skill) {
+        return merc.getSkill(skill, sdk.skills.subindex.HardPoints) > 0;
+      });
+    });
+    if (columns.length !== 1) return 0;
+    return Mercenary.guardAuraOf(columns[0], merc.getStat(sdk.stats.Level), merc.getStat(sdk.stats.Experience));
+  },
+
+  /**
    * only a2 mercs for now, need to test others to see if ModifierListSkill returns their skill
    * @param {MercUnit} merc 
    * @returns {string}
@@ -109,7 +153,10 @@ const Mercenary = {
           sdk.skills.ColdArrow
         ].find(s => merc.getSkill(s, sdk.skills.subindex.HardPoints));
       case sdk.mercs.Guard:
-        let checkStat = merc.getStat(sdk.stats.ModifierListSkill);
+        let checkStat = Mercenary.getGuardAura(merc);
+        if (checkStat) return checkStat;
+        // fallback when his experience fits no single difficulty: the auras running on him, item auras taken out
+        checkStat = merc.getStat(sdk.stats.ModifierListSkill);
         // if ([sdk.skills.Meditation, sdk.skills.Conviction, sdk.skills.Concentration, sdk.skills.HolyFire].includes(checkStat)) {
         // 	return [sdk.skills.Prayer, sdk.skills.BlessedAim, sdk.skills.Defiance].find(s => merc.getSkill(s, sdk.skills.subindex.HardPoints));
         // }
@@ -121,18 +168,19 @@ const Mercenary = {
           // check items for aura granting one then subtract it's skillId
           merc.getItemsEx().forEach(function (item) {
             if (!item.unique && !item.runeword) return false;
+            // switch (true) matches each case with ===, so every case must be a boolean
             switch (true) {
-            case (item.getStat(sdk.stats.SkillOnAura, sdk.skills.Meditation)):
+            case item.getStat(sdk.stats.SkillOnAura, sdk.skills.Meditation) > 0:
               return (checkStat -= sdk.skills.Meditation);
-            case (item.getStat(sdk.stats.SkillOnAura, sdk.skills.Conviction)):
+            case item.getStat(sdk.stats.SkillOnAura, sdk.skills.Conviction) > 0:
               return (checkStat -= sdk.skills.Conviction);
-            case (item.getStat(sdk.stats.SkillOnAura, sdk.skills.Concentration)):
+            case item.getStat(sdk.stats.SkillOnAura, sdk.skills.Concentration) > 0:
               return (checkStat -= sdk.skills.Concentration);
-            case (item.getStat(sdk.stats.SkillOnAura, sdk.skills.HolyFreeze)):
+            case item.getStat(sdk.stats.SkillOnAura, sdk.skills.HolyFreeze) > 0:
               return (checkStat -= sdk.skills.HolyFreeze);
-            case (item.getStat(sdk.stats.SkillOnAura, sdk.skills.HolyFire)):
+            case item.getStat(sdk.stats.SkillOnAura, sdk.skills.HolyFire) > 0:
               return (checkStat -= sdk.skills.HolyFire);
-            case (item.getStat(sdk.stats.SkillOnAura, sdk.skills.HolyShock)):
+            case item.getStat(sdk.stats.SkillOnAura, sdk.skills.HolyShock) > 0:
               return (checkStat -= sdk.skills.HolyShock);
             }
             return true;
@@ -166,7 +214,7 @@ const Mercenary = {
     if (!merc) return false;
     if (merc.classid !== sdk.mercs.Guard) return sdk.difficulty.Normal;
 
-    let mercSkill = merc.getStat(sdk.stats.ModifierListSkill);
+    let mercSkill = Mercenary.getGuardAura(merc) || merc.getStat(sdk.stats.ModifierListSkill);
 
     switch (mercSkill) {
     case sdk.skills.Thorns:
@@ -216,7 +264,7 @@ const Mercenary = {
     let mercSkill = merc.getStat(sdk.stats.ModifierListSkill);
 
     if (merc.classid === sdk.mercs.Guard) {
-      return mercSkill === wanted.skill;
+      return (Mercenary.getGuardAura(merc) || mercSkill) === wanted.skill;
     } else {
       return merc.getSkill(wanted.skill, sdk.skills.subindex.HardPoints) > 0;
     }

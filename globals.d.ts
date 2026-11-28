@@ -468,6 +468,9 @@ declare global {
     minCost: number;
 
     getScoringMerc(): MercUnit | MockMercUnit | null;
+    guardAuras: number[][];
+    guardAuraOf(column: number, level: number, exp: number): number;
+    getGuardAura(merc: MercUnit): number;
     getMercSkill(merc?: MercUnit): string | false;
     getMercDifficulty(merc?: MercUnit): number;
     getMercAct(merc?: MercUnit): number;
