@@ -37,6 +37,7 @@ include("SoloPlay/OOG/OOGOverrides.js");
 // is this needed? soloplay doesn't run in default.dbj anymore
 include("SoloPlay/Core/ConfigOverrides.js");
 
+Object.assign(Starter.Config, StarterConfig);
 if (typeof Starter.AdvancedConfig[me.profile] === "object") {
   Object.assign(Starter.Config, Starter.AdvancedConfig[me.profile]);
 }
